@@ -169,6 +169,78 @@ def write_shared_boundary_sample(path):
         w.finish()
 
 
+def _rec(op, body):
+    return bytes([op]) + struct.pack('<Q', len(body)) + body
+
+
+def _s(text):
+    b = text.encode()
+    return struct.pack('<I', len(b)) + b
+
+
+def write_compressed_frame_sample(path, codec, defect=None):
+    """The demo recording hand-written as one compressed chunk of exactly 128 KiB, optionally with a framing defect.
+
+    Compressors work in 128 KiB pieces, so input sizes that are exact multiples of 128 KiB are a classic edge case
+    (compare rosbag2 PRs #2578 / #2579: a zstd compressor that never finished its frame for such inputs, or for empty
+    ones). Every record and CRC is valid; only the compressed bytes differ. ``defect``:
+
+    * ``None``: a correct frame (must pass). For ``lz4``, ``'two-frames'`` splits the data over two valid frames.
+    * ``'unfinished'``: all the data is there but the frame is never finished (zstd: no block marked last; lz4: no
+      EndMark). Must fail the same way in Python and in the browser.
+    * ``'truncated'``: the frame is cut short.
+    * ``'empty'``: an extra chunk declaring 0 bytes whose zstd frame has a header and nothing else.
+    """
+    import lz4.frame
+    import zstandard
+
+    def zstd_unfinished(raw):
+        co = zstandard.ZstdCompressor().compressobj()
+        return co.compress(raw) + co.flush(zstandard.COMPRESSOBJ_FLUSH_BLOCK)
+
+    schema = _rec(0x03, struct.pack('<H', 1) + _s('DemoPosition') + _s('jsonschema') + _s('{"type":"object"}'))
+    channel = _rec(0x04, struct.pack('<HH', 1, 1) + _s('/demo/position') + _s('json') + struct.pack('<I', 0))
+
+    def messages(pad):
+        out = b''
+        for i in range(11):
+            t = i * 100000000
+            payload = b'{"x":1,"synthetic":true' + (b',"pad":"' + b'.' * pad + b'"' if i == 0 and pad else b'') + b'}'
+            out += _rec(0x05, struct.pack('<HIQQ', 1, i, t, t) + payload)
+        return out
+
+    base = len(schema + channel + messages(0))
+    raw = schema + channel + messages(128 * 1024 - base - len(b',"pad":""'))
+    assert len(raw) == 128 * 1024
+
+    def chunk(raw, name, data, t0=0, t1=1000000000):
+        return _rec(0x06, struct.pack('<QQQI', t0, t1, len(raw), zlib.crc32(raw)) + _s(name)
+                    + struct.pack('<Q', len(data)) + data)
+
+    if codec == 'zstd':
+        data = {None: zstandard.ZstdCompressor().compress, 'unfinished': zstd_unfinished,
+                'truncated': lambda r: zstandard.ZstdCompressor().compress(r)[:-5],
+                'empty': zstandard.ZstdCompressor().compress}[defect](raw)
+    else:
+        half = len(raw) // 2
+        data = {None: lambda r: lz4.frame.compress(r),
+                'two-frames': lambda r: lz4.frame.compress(r[:half]) + lz4.frame.compress(r[half:]),
+                'unfinished': lambda r: lz4.frame.compress(r)[:-4],  # drop the EndMark
+                'truncated': lambda r: lz4.frame.compress(r)[:-9]}[defect](raw)
+    body = MAGIC_BYTES + _rec(0x01, _s('') + _s('backplane-tracecheck synthetic generator'))
+    body += chunk(raw, codec, data)
+    if defect == 'empty':  # frame header only: the finished empty frame without its one (last, empty) block
+        body += chunk(b'', 'zstd', zstandard.ZstdCompressor().compress(b'')[:-3], 1000000000, 1000000000)
+    body += _rec(0x0C, _s('session') + struct.pack('<I', len(_s('software_version') + _s('demo-1')))
+                 + _s('software_version') + _s('demo-1'))
+    body += _rec(0x0F, struct.pack('<I', zlib.crc32(body)))
+    body += _rec(0x02, struct.pack('<QQI', 0, 0, 0)) + MAGIC_BYTES
+    Path(path).write_bytes(body)
+
+
+MAGIC_BYTES = b'\x89MCAP0\r\n'
+
+
 def _cdr_event(stamp_ns, *fields):
     """Little-endian plain CDR for a dynrec event: Time stamp, then uint8 (int) and string (str) fields."""
     out = bytearray(b'\x00\x01\x00\x00')
@@ -330,6 +402,14 @@ def generate(dest):
     write_indexless_attachment_sample(dest/'indexless-badcrc.mcap', bad_crc=True)
     # Neighbouring chunks that share a boundary timestamp: contact, not overlap; must pass.
     write_shared_boundary_sample(dest/'shared-boundary.mcap')
+    # One compressed chunk of exactly 128 KiB: correct frames pass; unfinished, cut-short or header-only frames fail,
+    # identically in Python and in the browser (compare rosbag2 PRs #2578 / #2579).
+    write_compressed_frame_sample(dest/'zstd-128k.mcap', 'zstd')
+    write_compressed_frame_sample(dest/'zstd-unfinished.mcap', 'zstd', 'unfinished')
+    write_compressed_frame_sample(dest/'zstd-truncated.mcap', 'zstd', 'truncated')
+    write_compressed_frame_sample(dest/'zstd-empty-frame.mcap', 'zstd', 'empty')
+    write_compressed_frame_sample(dest/'lz4-128k-two-frames.mcap', 'lz4', 'two-frames')
+    write_compressed_frame_sample(dest/'lz4-unfinished.mcap', 'lz4', 'unfinished')
     write_fleet_sample(dest/'fleet-zstd.mcap', seconds=20)
     # Cut part-way through the message data, like a recorder that stopped mid-write: no summary, no footer.
     fleet = (dest/'fleet-zstd.mcap').read_bytes()

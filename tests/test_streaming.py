@@ -12,7 +12,7 @@ from mcap.writer import CompressionType, Writer
 
 from tracecheck.contract import ContractError, validate
 from tracecheck.engine import analyze_bag, analyze_bytes, analyze_file
-from tracecheck.reader import Limits, MiB
+from tracecheck.reader import Limits, MiB, ScanError, decompress
 from tracecheck.samples import CONTRACT, FLEET_CONTRACT, generate, write_fleet_sample, write_sample
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +83,38 @@ class CompressionTests(Base):
     def test_compression_counts_reported(self):
         r = analyze_file(self.sample(compression=CompressionType.LZ4), self.c)
         self.assertEqual(r["compression"], {"lz4": 1})
+
+
+class FramingTests(unittest.TestCase):
+    """examples/compression-cases.json: the browser engine tests check the same cases against the same results."""
+
+    def test_compression_cases(self):
+        doc = json.loads((ROOT / "examples" / "compression-cases.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(doc["cases"]), 20)
+        for case in doc["cases"]:
+            with self.subTest(case=case["name"]):
+                try:
+                    got = f"ok {len(decompress(case['compression'], bytes.fromhex(case['hex']), case['size']))}"
+                except ScanError as e:
+                    got = f"error: {e}"
+                self.assertEqual(got, case["result"])
+
+    def test_unfinished_frames_fail_like_truncated_ones(self):
+        # The data is all there, but the frame never ends: not a complete chunk (compare rosbag2 PRs #2578 / #2579).
+        for name, detail in [("zstd-unfinished", "zstd chunk decompression failed: unexpected EOF"),
+                             ("zstd-empty-frame", "zstd chunk decompression failed: unexpected EOF"),
+                             ("lz4-unfinished", "lz4 chunk decompression failed: lz4: truncated frame")]:
+            for fast in (False, True):
+                with self.subTest(name=name, fast=fast):
+                    r = analyze_file(ROOT / "examples" / f"{name}.mcap", copy.deepcopy(CONTRACT), fast=fast)
+                    self.assertFalse(r["scan_complete"])
+                    self.assertEqual(r["checks"][0]["findings"][0]["detail"], f"ScanError: {detail}")
+
+    def test_exact_128k_chunks_pass(self):
+        for name in ("zstd-128k", "lz4-128k-two-frames"):
+            with self.subTest(name=name):
+                self.assertEqual(analyze_file(ROOT / "examples" / f"{name}.mcap", copy.deepcopy(CONTRACT))["overall"],
+                                 "pass")
 
 
 class CrcPolicyTests(Base):

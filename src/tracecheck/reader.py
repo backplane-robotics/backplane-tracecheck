@@ -214,10 +214,110 @@ def iter_records(buf: bytes, start: int = 0, end: int | None = None):
         p = body + length
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def zstd_framing_error(data: bytes) -> str | None:
+    """Walk the zstd frame and block headers (no decoding); return the problem, or None if every frame is finished.
+
+    Mirrors the framing rules of the browser engine (``web/src/engine/vendor/fzstd.js``, ``decompressInto``) so both
+    engines report the same thing: every frame must end with a block marked "last" (plus its checksum, if the frame
+    declares one), and the data must end exactly at a frame boundary. A frame that holds all of its data but was never
+    finished (as a compressor that skips its final flush produces) is an error, as it is for the standard zstd tools.
+    """
+    n, p = len(data), 0
+    while p < n:
+        magic = bytes(data[p : p + 4])
+        if magic == ZSTD_MAGIC:
+            if p + 5 > n:
+                return "unexpected EOF"
+            flg = data[p + 4]
+            if flg & 8:  # reserved bit
+                return "invalid zstd data"
+            single, checksum, dict_flag, fcs_flag = (flg >> 5) & 1, (flg >> 2) & 1, flg & 3, flg >> 6
+            q = p + 6 - single + (4 if dict_flag == 3 else dict_flag) + ((1 << fcs_flag) if fcs_flag else single)
+            while True:
+                if q + 3 > n:
+                    return "unexpected EOF"
+                b0, b1, b2 = data[q], data[q + 1], data[q + 2]
+                last, btype, bsize = b0 & 1, (b0 >> 1) & 3, (b0 >> 3) | (b1 << 5) | (b2 << 13)
+                q += 3
+                if btype == 1:  # RLE: one byte repeated
+                    if q >= n:
+                        return "unexpected EOF"
+                    q += 1
+                else:
+                    if q + bsize > n:
+                        return "unexpected EOF"
+                    if btype == 3:
+                        return "invalid block type"
+                    q += bsize
+                if last:
+                    break
+            p = q + 4 * checksum
+        elif len(magic) == 4 and magic[1:] == b"\x2a\x4d\x18" and magic[0] & 0xF0 == 0x50:  # skippable frame
+            if p + 8 > n:
+                return "unexpected EOF"
+            p += 8 + struct.unpack_from("<I", data, p + 4)[0]
+        else:
+            return "invalid zstd data"
+        if p > n:
+            return "unexpected EOF"
+    return None
+
+
+def lz4_framing_error(data: bytes) -> str | None:
+    """Walk the LZ4 frame and block headers (no decoding); return the problem, or None if every frame is finished.
+
+    Mirrors the framing rules and messages of the browser engine's LZ4 decoder (``web/src/engine/lz4.js``): every
+    frame must end with its EndMark (plus content checksum, if declared), and the data must end exactly there.
+    """
+    n, p = len(data), 0
+
+    def u32(at: int) -> int:
+        if at + 4 > n:
+            raise ValueError("lz4: truncated frame")
+        return struct.unpack_from("<I", data, at)[0]
+
+    try:
+        while p < n:
+            magic = u32(p)
+            if magic & 0xFFFFFFF0 == 0x184D2A50:  # skippable frame
+                p += 8 + u32(p + 4)
+                continue
+            if magic != 0x184D2204:
+                return "lz4: bad frame magic"
+            p += 4
+            if p + 2 > n:
+                return "lz4: truncated frame header"
+            flg = data[p]
+            if flg >> 6 != 1:
+                return "lz4: unsupported frame version"
+            if flg & 1:
+                return "lz4: dictionaries are not supported"
+            block_checksum, content_checksum = (flg >> 4) & 1, (flg >> 2) & 1
+            p += 2 + (8 if (flg >> 3) & 1 else 0) + 1  # FLG, BD, [content size], HC
+            while True:
+                bsize = u32(p)
+                p += 4
+                if bsize == 0:  # EndMark
+                    break
+                if p + (bsize & 0x7FFFFFFF) > n:
+                    return "lz4: block overruns input"
+                p += (bsize & 0x7FFFFFFF) + 4 * block_checksum
+            p += 4 * content_checksum
+    except ValueError as e:
+        return str(e)
+    return None if p == n else "lz4: trailing bytes after frame"
+
+
 def decompress(compression: str, data: bytes, size: int) -> bytes:
     """Decompress a chunk, producing at most ``size`` bytes; any other length is an error."""
     if compression not in ("zstd", "lz4"):
         raise ScanError(f"unsupported compression: {compression[:40]!r}")
+    problem = zstd_framing_error(data) if compression == "zstd" else lz4_framing_error(data)
+    if problem is not None:
+        raise ScanError(f"{compression} chunk decompression failed: {problem}")
     try:
         if compression == "zstd":
             import zstandard
@@ -234,7 +334,22 @@ def decompress(compression: str, data: bytes, size: int) -> bytes:
         else:
             import lz4.frame
 
-            out = lz4.frame.LZ4FrameDecompressor().decompress(data, max_length=size + 1)
+            # One decompressor per frame (the framing walk above has checked every frame is complete); skippable
+            # frames are stepped over, as in the browser engine.
+            parts, total, rest = [], 0, bytes(data)
+            while rest and total <= size:
+                magic = struct.unpack_from("<I", rest)[0]
+                if magic & 0xFFFFFFF0 == 0x184D2A50:
+                    rest = rest[8 + struct.unpack_from("<I", rest, 4)[0] :]
+                    continue
+                d = lz4.frame.LZ4FrameDecompressor()
+                part = d.decompress(rest, max_length=size + 1 - total)
+                parts.append(part)
+                total += len(part)
+                if not d.eof:
+                    break  # output limit reached: reported below as a size mismatch
+                rest = d.unused_data
+            out = b"".join(parts)
     except Exception as e:  # codec libraries raise their own exception types
         raise ScanError(f"{compression} chunk decompression failed: {str(e)[:120]}") from e
     if len(out) != size:

@@ -163,6 +163,23 @@ describe('codecs and limits', () => {
   });
 });
 
+// Shared with tests/test_streaming.py (FramingTests): both engines must give exactly the same result.
+describe('compressed-chunk framing (examples/compression-cases.json)', () => {
+  const doc = JSON.parse(readFileSync(join(EX, 'compression-cases.json'), 'utf8'));
+  it('has the cases', () => expect(doc.cases.length).toBeGreaterThanOrEqual(20));
+  for (const c of doc.cases) {
+    it(c.name, () => {
+      let got;
+      try {
+        got = `ok ${decompress(c.compression, new Uint8Array(Buffer.from(c.hex, 'hex')), c.size).length}`;
+      } catch (e) {
+        got = `error: ${e.message}`;
+      }
+      expect(got).toBe(c.result);
+    });
+  }
+});
+
 // Little-endian plain CDR, like samples._cdr_event: Time stamp, then uint8 (number) and string fields.
 function cdrEvent(...fields) {
   const out = [0, 1, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0];

@@ -7,6 +7,19 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Compressed chunks: the Python and browser engines now give the same result for every framing edge case. A zstd
+  frame that holds all of its data but was never finished (no block marked last) used to pass in Python and fail in
+  the browser; an LZ4 frame without its EndMark did the same. Both are now reported in both engines as an incomplete
+  scan (C01 fail), as the standard zstd and LZ4 tools treat them. Prompted by rosbag2 PRs #2578 / #2579 (a zstd
+  compressor that did not finish its frame for inputs of exactly 128 KiB, or empty ones).
+- LZ4 chunks made of several frames, or starting with a skippable frame, are valid and now pass in Python too (they
+  already passed in the browser).
+- A cut-short zstd or LZ4 chunk now gives the same error text in both engines; a zstd frame whose checksum or a
+  skippable frame that is cut short is reported as truncated in the browser too.
+- New examples `zstd-128k.mcap`, `zstd-unfinished.mcap`, `zstd-truncated.mcap`, `zstd-empty-frame.mcap`,
+  `lz4-128k-two-frames.mcap` and `lz4-unfinished.mcap` (one 128 KiB chunk each), checked in full and fast mode in
+  both engines, and `examples/compression-cases.json`: 22 small compressed-chunk edge cases that both engines must
+  answer identically.
 - `tracecheck serve`: a recording whose file name starts with `-` (for example `-x.mcap`) could not be checked; the
   name is now passed as a single `--name=` argument.
 - `tracecheck verify`: a deeply nested (malformed) manifest now gives a clear error and exit code 2 instead of a

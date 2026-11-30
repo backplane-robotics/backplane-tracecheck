@@ -782,7 +782,9 @@ export { Decompress };
  * Backplane addition. Decompress every frame in `dat` into `out` (sized by the caller from
  * the MCAP chunk's declared uncompressed size). Throws as soon as output would exceed
  * `out.length`; returns the number of bytes written. Never allocates more than 12 bytes of
- * window state because the window is `out` itself.
+ * window state because the window is `out` itself. Strict framing, mirrored by
+ * `zstd_framing_error` in the Python reader: every frame must be finished (a block marked
+ * last, plus its checksum if declared) and the data must end exactly at a frame boundary.
  */
 export function decompressInto(dat, out) {
     var written = 0, bt;
@@ -802,6 +804,9 @@ export function decompressInto(dat, out) {
         }
         else
             bt = st;
+        // A missing checksum or a cut-off skippable frame is a truncation, not a clean end.
+        if (bt > dat.length)
+            err(5);
         dat = dat.subarray(bt);
     }
     return written;

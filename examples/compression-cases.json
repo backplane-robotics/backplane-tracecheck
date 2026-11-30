@@ -1,0 +1,159 @@
+{
+  "description": "Compressed-chunk edge cases; both engines must give exactly `result`. Written by tests/make_compression_cases.py.",
+  "cases": [
+    {
+      "name": "zstd finished frame",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63",
+      "result": "ok 192"
+    },
+    {
+      "name": "zstd frame never finished",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd0058fc0000c073796e746865746963206368756e6b207265636f72647320010094969a63",
+      "result": "error: zstd chunk decompression failed: unexpected EOF"
+    },
+    {
+      "name": "zstd frame cut short",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f7264732001",
+      "result": "error: zstd chunk decompression failed: unexpected EOF"
+    },
+    {
+      "name": "zstd no data",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "",
+      "result": "error: decompressed chunk size differs from declared uncompressed size"
+    },
+    {
+      "name": "zstd no data, 0 bytes declared",
+      "compression": "zstd",
+      "size": 0,
+      "hex": "",
+      "result": "ok 0"
+    },
+    {
+      "name": "zstd frame header only, 0 bytes declared",
+      "compression": "zstd",
+      "size": 0,
+      "hex": "28b52ffd2000",
+      "result": "error: zstd chunk decompression failed: unexpected EOF"
+    },
+    {
+      "name": "zstd two frames",
+      "compression": "zstd",
+      "size": 384,
+      "hex": "28b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a6328b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63",
+      "result": "ok 384"
+    },
+    {
+      "name": "zstd trailing bytes",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a637878",
+      "result": "error: zstd chunk decompression failed: invalid zstd data"
+    },
+    {
+      "name": "zstd checksum present",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd24c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63d4138ea6",
+      "result": "ok 192"
+    },
+    {
+      "name": "zstd checksum cut short",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd24c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63d413",
+      "result": "error: zstd chunk decompression failed: unexpected EOF"
+    },
+    {
+      "name": "zstd skippable frame first",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "502a4d180300000061626328b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63",
+      "result": "ok 192"
+    },
+    {
+      "name": "zstd skippable frame cut short",
+      "compression": "zstd",
+      "size": 192,
+      "hex": "28b52ffd20c0fd0000c073796e746865746963206368756e6b207265636f72647320010094969a63502a4d18030000006162",
+      "result": "error: zstd chunk decompression failed: unexpected EOF"
+    },
+    {
+      "name": "lz4 finished frame",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f7264732000000000",
+      "result": "ok 192"
+    },
+    {
+      "name": "lz4 no EndMark",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f72647320",
+      "result": "error: lz4 chunk decompression failed: lz4: truncated frame"
+    },
+    {
+      "name": "lz4 block cut short",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f7264732018009050",
+      "result": "error: lz4 chunk decompression failed: lz4: block overruns input"
+    },
+    {
+      "name": "lz4 EndMark cut short",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f726473200000",
+      "result": "error: lz4 chunk decompression failed: lz4: truncated frame"
+    },
+    {
+      "name": "lz4 no data",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "",
+      "result": "error: decompressed chunk size differs from declared uncompressed size"
+    },
+    {
+      "name": "lz4 two frames",
+      "compression": "lz4",
+      "size": 384,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f726473200000000004224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f7264732000000000",
+      "result": "ok 384"
+    },
+    {
+      "name": "lz4 trailing bytes",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f72647320000000007878",
+      "result": "error: lz4 chunk decompression failed: lz4: truncated frame"
+    },
+    {
+      "name": "lz4 skippable frame first",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "502a4d180300000061626304224d186840c0000000000000005f23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f7264732000000000",
+      "result": "ok 192"
+    },
+    {
+      "name": "lz4 content checksum present",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186c40c000000000000000de23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f7264732000000000e7ef0ddb",
+      "result": "ok 192"
+    },
+    {
+      "name": "lz4 content checksum cut short",
+      "compression": "lz4",
+      "size": 192,
+      "hex": "04224d186c40c000000000000000de23000000ff0973796e746865746963206368756e6b207265636f72647320180090506f7264732000000000e7ef",
+      "result": "error: lz4 chunk decompression failed: lz4: trailing bytes after frame"
+    }
+  ]
+}
