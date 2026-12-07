@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "last_updated": "2026-11-23",
+  "last_updated": "2026-12-07",
   "covered_list_url": "https://www.fcc.gov/supplychain/coveredlist",
   "designation": {
     "notice_number": "DA 26-786",
@@ -21,7 +21,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-957A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "anscer-ar-amr",
@@ -35,7 +35,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-996A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "matic-floor-cleaner",
@@ -49,7 +49,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1063A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "volley-agv-amr",
@@ -63,7 +63,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1114A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "vulcan-sourccey",
@@ -77,7 +77,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1130A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "haystack-violet-ai",
@@ -91,7 +91,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1154A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "t-robotics-agv-class",
@@ -105,7 +105,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1154A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "arapl-maia2000-atlas-ac2000",
@@ -119,7 +119,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "ati-motors-sherpa-flexfork",
@@ -133,7 +133,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "lightberry-lumi",
@@ -147,7 +147,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "sunscout-platforms-solar-shelter",
@@ -161,7 +161,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "swap-robotics-v7",
@@ -175,7 +175,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "omron-ld-150-ld-300",
@@ -189,7 +189,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1181A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "abb-ammr-p204v",
@@ -203,7 +203,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1203A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "pantograph-pandroid",
@@ -217,7 +217,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1203A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "syncrobotic-jeff-adventure",
@@ -231,7 +231,7 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1243A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "bluepath-o1000-om1500",
@@ -245,7 +245,35 @@
       "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1243A1.pdf",
       "secondary_sources": [],
       "verified_against_primary": true,
-      "last_checked": "2026-11-23"
+      "last_checked": "2026-12-07"
+    },
+    {
+      "id": "fabmatics-herofab-heroscout",
+      "manufacturer": "Fabmatics GmbH",
+      "equipment": ["HEROfab Autonomous Mobile Robot", "HEROScout Autonomous Mobile Robot"],
+      "category": "Autonomous mobile robot (AMR)",
+      "notice_number": "DA 26-1284",
+      "date_announced": "2026-12-02",
+      "status": "Conditional approval",
+      "conditions_summary": "Announced in DA 26-1284 alongside a drone approval. The notice names the HEROfab and HEROScout Autonomous Mobile Robots. Exemption is subject to continuing “compliance with the onshoring plan[s] outlined in [their] conditional approval application[s]” and, as applicable, “pursuant to updated vetting of [their] products.” No termination date; per the notice, approvals without one remain effective indefinitely while the company follows its onshoring plan and updated product vetting, and failure to comply or a misrepresentation could end the approval and return the equipment to the Covered List.",
+      "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1284A1.pdf",
+      "secondary_sources": [],
+      "verified_against_primary": true,
+      "last_checked": "2026-12-07"
+    },
+    {
+      "id": "avridh-peer3000",
+      "manufacturer": "Avridh Technologies Inc.",
+      "equipment": ["Peer3000 robotic device"],
+      "category": "Robotic device (type not stated in notice)",
+      "notice_number": "DA 26-1284",
+      "date_announced": "2026-12-02",
+      "status": "Conditional approval",
+      "conditions_summary": "Announced in DA 26-1284 alongside a drone approval. The notice names the Peer3000 robotic device only; no device type is given. Exemption is subject to continuing “compliance with the onshoring plan[s] outlined in [their] conditional approval application[s]” and, as applicable, “pursuant to updated vetting of [their] products.” No termination date; per the notice, approvals without one remain effective indefinitely while the company follows its onshoring plan and updated product vetting, and failure to comply or a misrepresentation could end the approval and return the equipment to the Covered List.",
+      "primary_source_url": "https://docs.fcc.gov/public/attachments/DA-26-1284A1.pdf",
+      "secondary_sources": [],
+      "verified_against_primary": true,
+      "last_checked": "2026-12-07"
     }
   ]
 }
