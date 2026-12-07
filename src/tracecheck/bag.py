@@ -227,6 +227,18 @@ def _basename(path: str) -> str:
     return name
 
 
+def _time_claim(start, duration) -> dict | None:
+    """``starting_time`` / ``duration`` mappings as written by rosbag2; None unless both are plain whole numbers.
+
+    Lenient on purpose: odd values here make the time comparison skip, never make metadata.yaml unreadable.
+    """
+    s = start.get("nanoseconds_since_epoch") if isinstance(start, dict) else None
+    d = duration.get("nanoseconds") if isinstance(duration, dict) else None
+    if isinstance(s, str) and isinstance(d, str) and _INT.match(s) and _INT.match(d):
+        return {"starting_time_ns": int(s), "duration_ns": int(d)}
+    return None
+
+
 def parse_info(text: str) -> dict:
     """Extract what Tracecheck needs from metadata.yaml. Raises MetaError."""
     doc = parse_yaml(text)
@@ -235,13 +247,16 @@ def parse_info(text: str) -> dict:
         raise MetaError("no rosbag2_bagfile_information section")
     files_meta = root.get("files")
     claimed: dict[str, int | None] = {}
+    times: dict[str, dict | None] = {}
     if files_meta is not None:
         if not isinstance(files_meta, list):
             raise MetaError("files is not a list")
         for item in files_meta:
             if not isinstance(item, dict) or not isinstance(item.get("path"), str):
                 raise MetaError("bad files entry")
-            claimed[_basename(item["path"])] = _int(item.get("message_count"), "file message_count")
+            name = _basename(item["path"])
+            claimed[name] = _int(item.get("message_count"), "file message_count")
+            times[name] = _time_claim(item.get("starting_time"), item.get("duration"))
     rel = root.get("relative_file_paths")
     if rel is None:
         listed = list(claimed)
@@ -268,8 +283,9 @@ def parse_info(text: str) -> dict:
         "compression_format": _str(root.get("compression_format")) or "",
         "compression_mode": _str(root.get("compression_mode")) or "",
         "message_count": _int(root.get("message_count"), "message_count"),
-        "files": [{"name": n, "message_count": claimed.get(n)} for n in listed],
+        "files": [{"name": n, "message_count": claimed.get(n), "time": times.get(n)} for n in listed],
         "topics": topics,
+        "time": _time_claim(root.get("starting_time"), root.get("duration")),
     }
 
 
@@ -306,14 +322,16 @@ def plan(folder: str, names: list[str], meta_text: str | None, meta_sha256: str 
         if info["compression_mode"].lower() == "file":
             raise BagError("this bag uses rosbag2 file compression; decompress it first")
         bag.update(ros_distro=info["ros_distro"], storage_identifier=info["storage_identifier"],
-                   message_count_claimed=info["message_count"], topics_claimed=info["topics"])  # fmt: skip
+                   message_count_claimed=info["message_count"], topics_claimed=info["topics"],
+                   time_claimed=info["time"])  # fmt: skip
         files = [{"name": f["name"], "listed": True, "present": f["name"] in present,
-                  "messages_claimed": f["message_count"]} for f in info["files"]]  # fmt: skip
+                  "messages_claimed": f["message_count"], "time_claimed": f["time"]} for f in info["files"]]  # fmt: skip
         listed = {f["name"] for f in files}
-        files += [{"name": n, "listed": False, "present": True, "messages_claimed": None}
+        files += [{"name": n, "listed": False, "present": True, "messages_claimed": None, "time_claimed": None}
                   for n in mcaps if n not in listed]  # fmt: skip
     else:
-        files = [{"name": n, "listed": None, "present": True, "messages_claimed": None} for n in mcaps]
+        files = [{"name": n, "listed": None, "present": True, "messages_claimed": None, "time_claimed": None}
+                 for n in mcaps]  # fmt: skip
     if len(files) > MAX_FILES:
         raise BagError(f"bag folder lists more than {MAX_FILES} files")
     if not any(f["present"] and f["listed"] is not False for f in files):

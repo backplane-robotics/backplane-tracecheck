@@ -85,6 +85,16 @@ BAG_NO_META = ("No metadata.yaml in the folder. rosbag2 writes it when a recordi
 COUNT_OK = "Message count matches metadata.yaml."
 COUNT_BAD = ("Message count differs from metadata.yaml. Compare this copy with the original recording; the folder "
              "alone cannot show which is right.")  # fmt: skip
+SPAN_OK = "First and last message times match starting_time and duration in metadata.yaml."
+SPAN_BAD = ("First and last message times (log_time) differ from starting_time and duration in metadata.yaml. "
+            "Messages may be missing at the start or end of this copy, or the recorder wrote these times differently; "
+            "compare with the original recording.")  # fmt: skip
+CHANNEL_SCHEMA = ("This topic has a different message encoding or schema in this file than in an earlier file of the "
+                  "bag, so its messages are checked as separate channels. Check that the change is expected.")  # fmt: skip
+CHANNEL_META = ("This topic's channel metadata (for example the recorded QoS profiles) differs from an earlier file of "
+                "the bag. This happens when files from different recordings are mixed, or when the recorder "
+                "subscribed to the topic again; check that it is expected.")  # fmt: skip
+CHANNEL_LIMIT = f"More than {BagContext.CHANGE_LIMIT} channel changes between files; only the first are listed."
 
 __all__ = ["Limits", "ScanError", "analyze_bag", "analyze_bag_files", "analyze_bytes", "analyze_file",
            "analyze_stream", "NAMES", "REPORT_VERSION"]  # fmt: skip
@@ -567,7 +577,7 @@ def analyze_bag_files(
             finding(i, "skipped", BAG_MISSING_SKIP)
     else:
         _evaluate(result, c, merged, finding, todo[0]["name"])
-    _bag_check(bag, merged, finding)
+    _bag_check(bag, merged, finding, {f["name"]: x.log_time_range for f, x in zip(todo, results, strict=True)}, ctx)
     result["bag"] = bag
     return finish(result)
 
@@ -605,6 +615,8 @@ def _merge(results: list[ScanResult], ctx: BagContext) -> ScanResult:
                 counts[lid] = counts.get(lid, 0) + x.counts.get(cid, 0)
         m.counts = counts
     m.schemas, m.channels, m.tracks = ctx.schemas, ctx.channels, ctx.tracks
+    ranges = [x.log_time_range for x in results if x.log_time_range]
+    m.log_time_range = (min(a for a, _ in ranges), max(b for _, b in ranges)) if ranges else None
     if first.mode == "full":
         m.index = _merge_index([x.index for x in results], ctx.names)
     infos = [x.recorder_events for x in results if x.recorder_events is not None]
@@ -670,8 +682,13 @@ def _report_truncated_bag(result: dict, ctx: BagContext, results: list, r, f: di
             truncated=True, file=f["name"])  # fmt: skip
 
 
-def _bag_check(bag: dict, r: ScanResult | None, finding: Callable) -> None:
-    """C11: compare the folder and the scan with metadata.yaml. ``r`` is None when the scan is incomplete."""
+def _bag_check(bag: dict, r: ScanResult | None, finding: Callable, ranges: dict | None = None,
+               ctx: BagContext | None = None) -> None:  # fmt: skip
+    """C11: compare the folder and the scan with metadata.yaml. ``r`` is None when the scan is incomplete.
+
+    ``ranges`` maps each scanned file to its (first, last) message log_time, or None if it has no messages; ``ctx``
+    holds the channel changes between files.
+    """
     meta = bag["metadata"]
     files = bag["files"]
     if meta == "present":
@@ -689,6 +706,12 @@ def _bag_check(bag: dict, r: ScanResult | None, finding: Callable) -> None:
         elif f["scan"] == "not listed":
             finding(11, "warn", "This .mcap file is in the folder but not listed in metadata.yaml, so it was not "
                                 "checked.", file=f["name"])  # fmt: skip
+    if ctx is not None:  # independent of metadata.yaml: compares the files with each other
+        for ch in ctx.channel_changes:
+            finding(11, "warn", CHANNEL_SCHEMA if ch["change"] == "schema" else CHANNEL_META, topic=ch["topic"],
+                    file=ch["file"], earlier_file=ch["earlier_file"])  # fmt: skip
+        if ctx.changes_limited:
+            finding(11, "warn", CHANNEL_LIMIT)
     if meta != "present":
         return
     if r is None:
@@ -703,6 +726,18 @@ def _bag_check(bag: dict, r: ScanResult | None, finding: Callable) -> None:
     for f in files:
         if f["messages"] is not None and f["messages_claimed"] is not None:
             compare(f["messages_claimed"], f["messages"], file=f["name"])
+
+    def span(claim, rng, **where):
+        if claim is None or rng is None:
+            return
+        start, end = claim["starting_time_ns"], claim["starting_time_ns"] + claim["duration_ns"]
+        ok = (start, end) == tuple(rng)
+        finding(11, "pass" if ok else "warn", SPAN_OK if ok else SPAN_BAD, **where, claimed_start_ns=start,
+                claimed_end_ns=end, observed_first_ns=rng[0], observed_last_ns=rng[1])  # fmt: skip
+
+    ranges = ranges or {}
+    for f in files:
+        span(f["time_claimed"], ranges.get(f["name"]), file=f["name"])
     if any(f["scan"] == "missing" for f in files):
         finding(11, "skipped", "A listed file is missing, so topic and total message counts were not compared.")
         return
@@ -721,6 +756,7 @@ def _bag_check(bag: dict, r: ScanResult | None, finding: Callable) -> None:
                     observed=n)  # fmt: skip
     if bag["message_count_claimed"] is not None:
         compare(bag["message_count_claimed"], r.stats["messages"], scope="bag")
+    span(bag["time_claimed"], r.log_time_range, scope="bag")
 
 
 def finish(result: dict) -> dict:

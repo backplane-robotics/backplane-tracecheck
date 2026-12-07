@@ -7,7 +7,7 @@ Tracecheck reads an [MCAP](https://mcap.dev) recording (the default ROS 2 bag fo
 - Free and open source (Apache-2.0).
 - Read-only. Message payloads are never executed, and are not decoded, with one narrow exception: from recognised recorder event messages (rosbag2_dynamic_recorder pause and topic events) only the action and topic name are read.
 - Gaps covered by a pause or topic change that the recorder wrote into the recording are listed as explained instead of failing. The events are the recorder's own account; Tracecheck does not verify them.
-- Checks a ROS 2 bag folder (`metadata.yaml` plus split `.mcap` files) as one recording: gaps and sequence breaks across file boundaries count, and the counts in `metadata.yaml` are compared with what the files contain (C11).
+- Checks a ROS 2 bag folder (`metadata.yaml` plus split `.mcap` files) as one recording: gaps and sequence breaks across file boundaries count, and the counts in `metadata.yaml` are compared with what the files contain (C11). C11 also compares the first and last message times with `metadata.yaml` and warns when a topic's channel (schema, encoding or QoS metadata) changes between split files.
 - No robot, ROS install, account or cloud service needed.
 - Streams large recordings, subject to processing limits and available device resources (see the limit options below). zstd and lz4 chunks are decoded with bounded output.
 - Runs as a Python CLI or in your browser at **[backplanerobotics.com/tracecheck](https://backplanerobotics.com/tracecheck/)**, where recording files are processed on your device and not uploaded.

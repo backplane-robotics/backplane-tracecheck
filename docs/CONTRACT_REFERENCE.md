@@ -67,9 +67,12 @@ C11 *ROS 2 bag metadata agreement* compares the folder and the scan with `metada
 | An `.mcap` in the folder is not listed | warn; that file is not checked |
 | Per-file, per-topic and total message counts | pass if equal to `metadata.yaml`, fail if not |
 | A topic has messages but is not listed | warn |
-| Scan incomplete | count comparisons skip |
+| First and last message `log_time`, per file and for the whole bag | pass if equal to `starting_time` and `starting_time + duration` in `metadata.yaml`, warn if not (for example, messages missing at the end); skipped when `metadata.yaml` has no usable times or the file has no messages |
+| A topic's channel differs from an earlier file: other message encoding or schema | warn; its messages are checked as separate channels |
+| A topic's channel metadata (for example recorded QoS profiles) differs from an earlier file | warn; files of different recordings may be mixed, or the recorder subscribed again. Reported with or without `metadata.yaml` |
+| Scan incomplete | count and time comparisons skip |
 
-In fast mode the counts come from each file's Statistics record. If any file has no usable summary, the whole folder is scanned in full and `fast_mode_fallback` names that file.
+In fast mode the counts and first/last message times come from each file's Statistics record. If any file has no usable summary, the whole folder is scanned in full and `fast_mode_fallback` names that file.
 
 If a file ends before its MCAP footer, C01 fails, later files are not scanned, and `recovered` reports what was readable across the bag, with `incomplete_file` naming that file. The files alone cannot show why it is incomplete.
 

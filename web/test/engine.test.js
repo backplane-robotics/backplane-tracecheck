@@ -301,6 +301,32 @@ describe('ROS 2 bag folders', () => {
     expect(r.overall).toBe('warn');
     expect(r.bag.files.at(-1)).toMatchObject({ name: 'stray.mcap', listed: false, scan: 'not listed' });
   });
+  it('compares first and last message times with metadata.yaml', async () => {
+    for (const fast of [false, true]) {
+      const ok = await analyzeBag('fleet-bag', bagOf('fleet-bag'), contract(), { fast });
+      const spans = ok.checks[10].findings.filter((f) => 'claimed_start_ns' in f);
+      expect(spans.map((f) => f.status)).toEqual(['pass', 'pass', 'pass', 'pass']);
+      const r = await analyzeBag('fleet-bag-short-tail', bagOf('fleet-bag-short-tail'), contract(), { fast });
+      const warn = r.checks[10].findings.filter((f) => f.status === 'warn');
+      expect(warn.map((f) => f.file ?? f.scope)).toEqual(['fleet-bag-short-tail_2.mcap', 'bag']);
+      expect(warn.map((f) => BigInt(f.claimed_end_ns) - BigInt(f.observed_last_ns))).toEqual([1500000000n, 1500000000n]);
+    }
+  });
+  it('warns when a topic changes its channel between files, even without metadata.yaml', async () => {
+    const files = bagOf('fleet-bag-channel-change');
+    for (const f of [files, new Map([...files].filter(([n]) => n !== 'metadata.yaml'))]) {
+      const r = await analyzeBag('fleet-bag-channel-change', f, contract());
+      const changes = r.checks[10].findings.filter((x) => 'earlier_file' in x).map((x) => [x.topic, x.file, x.earlier_file]);
+      expect(changes).toEqual([['/imu', 'fleet-bag-channel-change_1.mcap', 'fleet-bag-channel-change_0.mcap'],
+        ['/scan', 'fleet-bag-channel-change_2.mcap', 'fleet-bag-channel-change_0.mcap']]);
+    }
+  });
+  it('reads odd time values in metadata.yaml as unknown, not as unreadable metadata', () => {
+    const info = parseInfo(meta.replaceAll('nanoseconds: ', 'nanoseconds: -'));
+    expect(info.time).toBeNull();
+    expect(info.files.map((f) => f.time)).toEqual([null, null, null]);
+    expect(info.message_count).toBe(5500n);
+  });
 });
 
 describe('summary index agreement (C01)', () => {

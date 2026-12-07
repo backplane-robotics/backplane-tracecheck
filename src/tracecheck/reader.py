@@ -493,7 +493,7 @@ class ScanResult:
     # Full scan only. Used to describe how much of a cut-off file was readable.
     complete_bytes: int = 0  # end offset of the last complete top-level record
     data_end_seen: bool = False
-    log_time_range: tuple[int, int] | None = None  # min and max log_time over all messages read
+    log_time_range: tuple[int, int] | None = None  # min and max log_time over all messages read (fast: statistics)
     # Full scan only. Recognised recorder event messages; None when the recording has none.
     recorder_events: dict | None = None
     events: list = field(default_factory=list)  # (log_time, ordinal, kind, action, topic)
@@ -599,7 +599,13 @@ class BagContext:
     message encoding and schema (name, encoding and SHA-256 of the schema data); a logical id
     keeps the first file's id when it is free. Tracks, message ordinals and the gap-tracking
     budget carry over from file to file, so gaps and sequence breaks at file boundaries count.
+
+    ``channel_changes`` lists topics whose channel differs from every channel of that topic in earlier files: a
+    different message encoding or schema (``"schema"``), or the same schema with different channel metadata, such as
+    the recorded QoS profiles (``"metadata"``). At most CHANGE_LIMIT entries are kept.
     """
+
+    CHANGE_LIMIT = 100
 
     def __init__(self, names: list[str], limits: Limits):
         self.names = names
@@ -613,6 +619,10 @@ class BagContext:
         self.cmap: dict[int, int] = {}  # current file: channel id -> logical id
         self._schema_keys: dict = {}
         self._channel_keys: dict = {}
+        self._topic_seen: dict[str, list] = {}  # topic -> [(file, message_encoding, logical schema id, metadata)]
+        self._change_keys: set = set()
+        self.channel_changes: list[dict] = []
+        self.changes_limited = False
 
     def start_file(self, i: int) -> None:
         self.name = self.names[i]
@@ -648,8 +658,35 @@ class BagContext:
             n = self.limits.max_entities
             if len(self.channels) > n or len(self.schemas) > n:
                 raise ScanError(f"channel/schema count across the bag exceeds {n}")
+        self._note_change(v["topic"], v["message_encoding"], sid, v["metadata"])
         self.cmap[cid] = lid
         return lid
+
+    def _note_change(self, topic: str, encoding: str, sid: int, metadata: dict) -> None:
+        seen = self._topic_seen.setdefault(topic, [])
+        if (self.name, encoding, sid, metadata) in seen:
+            return
+        earlier = [s for s in seen if s[0] != self.name]
+        if len(seen) < self.limits.max_entities:
+            seen.append((self.name, encoding, sid, metadata))
+        if not earlier:
+            return
+        same = [s for s in earlier if s[1] == encoding and s[2] == sid]
+        if not same:
+            change = "schema"
+        elif all(s[3] != metadata for s in same):
+            change = "metadata"
+        else:
+            return
+        key = (topic, change, self.name)
+        if key in self._change_keys:
+            return
+        self._change_keys.add(key)
+        if len(self.channel_changes) >= self.CHANGE_LIMIT:
+            self.changes_limited = True
+            return
+        first = (same or earlier)[0][0]
+        self.channel_changes.append({"topic": topic, "change": change, "file": self.name, "earlier_file": first})
 
 
 class _Source:
@@ -1119,6 +1156,8 @@ def scan_fast(f: BinaryIO, size: int, limits: Limits | None = None) -> ScanResul
         reg.metadata(_Cursor(rec, 9), {"file_offset": offset})
 
     r.counts = {cid: statistics["channel_message_counts"].get(cid, 0) for cid in r.channels}
+    if statistics["message_count"]:
+        r.log_time_range = (statistics["message_start_time"], statistics["message_end_time"])
     r.stats = {
         "records": None, "messages": statistics["message_count"], "chunks": statistics["chunk_count"],
         "attachments_skipped": statistics["attachment_count"], "seconds": round(time.monotonic() - started, 3),

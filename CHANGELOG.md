@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- C11 (bag folders) now also checks how a recording ends and whether its files belong together:
+  - The first and last message times of each file, and of the whole bag, are compared with `starting_time` and
+    `duration` in `metadata.yaml`. A difference warns (for example, messages missing at the end of a copy). Odd or
+    missing time values only skip this comparison; they never make `metadata.yaml` unreadable.
+  - A topic whose message encoding or schema changes between split files warns, as does a topic whose channel
+    metadata (for example the recorded QoS profiles) changes. These are reported even without `metadata.yaml`.
+  - Works in full and fast mode (fast mode uses each file's Statistics record), identically in Python and the
+    browser. New examples `fleet-bag-short-tail` and `fleet-bag-channel-change`; the `fleet-bag` example's
+    `metadata.yaml` now gives exact first/last message times, as rosbag2 writes them.
+
+### Fixed
+- Reports made in the browser named version 0.4.0 after the 0.4.1 release; a new test keeps the Python package,
+  browser engine and website package versions in step.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

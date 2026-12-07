@@ -260,8 +260,24 @@ def _cdr_event(stamp_ns, *fields):
     return bytes(out)
 
 
+FLEET_RATES = {'/imu': 200, '/odom': 50, '/scan': 10, '/camera/image/compressed': 15}
+FLEET_START = 1_760_000_000_000_000_000  # fixed epoch, 2025-10-09
+FLEET_QOS = '- history: 3\n  depth: 0\n'
+
+
+def fleet_span(seconds, span=None):
+    """(first, last) log_time written by write_fleet_sample() with these arguments (no dropouts or pauses)."""
+    times = []
+    for hz in FLEET_RATES.values():
+        period = 1_000_000_000 // hz
+        kept = [i * period for i in range(seconds * hz) if not span or span[0] * 1e9 <= i * period < span[1] * 1e9]
+        if kept:
+            times += [kept[0], kept[-1]]
+    return FLEET_START + min(times), FLEET_START + max(times)
+
+
 def write_fleet_sample(path, seconds=60, compression=CompressionType.ZSTD, dropout=None, payload_scale=1,
-                       chunk_size=1024 * 1024, pauses=(), unsubscribed=(), span=None):
+                       chunk_size=1024 * 1024, pauses=(), unsubscribed=(), span=None, qos=None, schema_text=None):
     """A multi-topic, ROS 2-shaped synthetic recording (payloads are filler bytes, not real CDR).
 
     ``dropout`` = (topic, start_s, end_s) removes that topic's messages in the window to create a gap.
@@ -270,10 +286,11 @@ def write_fleet_sample(path, seconds=60, compression=CompressionType.ZSTD, dropo
     like a dynrec recorder would, and write its PauseEvent / SubscriptionChangeEvent messages
     (real CDR, following the rosbag2_dynamic_recorder 0.2.0 message definitions).
     ``span`` = (start_s, end_s) keeps only that slice of the recording, as one split file of a bag.
+    ``qos`` / ``schema_text`` = {topic: text} replace a topic's recorded QoS profile / schema definition.
     Returns the message count per topic.
     """
-    start = 1_760_000_000_000_000_000  # fixed epoch, 2025-10-09
-    rates = {'/imu': 200, '/odom': 50, '/scan': 10, '/camera/image/compressed': 15}
+    start = FLEET_START
+    rates = FLEET_RATES
     sizes = {'/imu': 300, '/odom': 700, '/scan': 4400, '/camera/image/compressed': 60000}
     types = [('/imu', 'sensor_msgs/msg/Imu'), ('/odom', 'nav_msgs/msg/Odometry'),
              ('/scan', 'sensor_msgs/msg/LaserScan'), ('/camera/image/compressed', 'sensor_msgs/msg/CompressedImage')]
@@ -283,8 +300,10 @@ def write_fleet_sample(path, seconds=60, compression=CompressionType.ZSTD, dropo
         w.start(profile='ros2', library='backplane-tracecheck synthetic generator')
         cids = {}
         for topic, schema in types:
-            sid = w.register_schema(schema, 'ros2msg', f'# synthetic placeholder for {schema}'.encode())
-            cids[topic] = w.register_channel(topic, 'cdr', sid, {'offered_qos_profiles': '- history: 3\n  depth: 0\n'})
+            text = (schema_text or {}).get(topic, f'# synthetic placeholder for {schema}')
+            sid = w.register_schema(schema, 'ros2msg', text.encode())
+            cids[topic] = w.register_channel(topic, 'cdr', sid,
+                                             {'offered_qos_profiles': (qos or {}).get(topic, FLEET_QOS)})
         if recorder:
             for name, short in [('pause', 'PauseEvent'), ('subscription_change', 'SubscriptionChangeEvent')]:
                 sid = w.register_schema(DYNREC + short, 'ros2msg', f'# synthetic placeholder for {short}'.encode())
@@ -334,30 +353,41 @@ def write_fleet_sample(path, seconds=60, compression=CompressionType.ZSTD, dropo
     return counts
 
 
-def write_bag_sample(folder, name, seconds=20, splits=(7, 14), metadata=True):
+def write_bag_sample(folder, name, seconds=20, splits=(7, 14), metadata=True, tail_claim_ns=0, channel_changes=False):
     """A rosbag2-style bag folder: the fleet recording split by time into ``{name}_N.mcap`` files.
 
     Each file registers its own schemas and channels, as rosbag2 does. ``metadata.yaml`` follows the
-    ROS 2 Humble layout (QoS profiles as one quoted string). Returns the file names in order.
+    ROS 2 Humble layout (QoS profiles as one quoted string); its starting times and durations are the first and last
+    message times, as rosbag2 writes them. ``tail_claim_ns`` makes metadata.yaml claim that the recording (and its
+    last file) ran that much longer than the messages show. ``channel_changes`` changes the /imu QoS profile in the
+    second file and the /scan schema definition in the third, as when files of different recordings are mixed.
+    Returns the file names in order.
     """
     folder = Path(folder)
     folder.mkdir(exist_ok=True)
-    start = 1_760_000_000_000_000_000
     bounds = [0, *splits, seconds]
     files, totals = [], {}
     for n, (a, b) in enumerate(zip(bounds, bounds[1:], strict=False)):
         fname = f'{name}_{n}.mcap'
-        counts = write_fleet_sample(folder/fname, seconds=seconds, span=(a, b))
-        files.append((fname, a, b, sum(counts.values())))
+        qos = {'/imu': '- history: 1\n  depth: 10\n'} if channel_changes and n == 1 else None
+        text = {'/scan': '# synthetic placeholder for sensor_msgs/msg/LaserScan (revised)'} \
+            if channel_changes and n == 2 else None
+        counts = write_fleet_sample(folder/fname, seconds=seconds, span=(a, b), qos=qos, schema_text=text)
+        first, last = fleet_span(seconds, (a, b))
+        files.append((fname, first, last - first, sum(counts.values())))
         for topic, k in counts.items():
             totals[topic] = totals.get(topic, 0) + k
     if not metadata:
         return [f[0] for f in files]
+    if tail_claim_ns:
+        fname, first, duration, k = files[-1]
+        files[-1] = (fname, first, duration + tail_claim_ns, k)
+    start, end = fleet_span(seconds)
     types = {'/imu': 'sensor_msgs/msg/Imu', '/odom': 'nav_msgs/msg/Odometry', '/scan': 'sensor_msgs/msg/LaserScan',
              '/camera/image/compressed': 'sensor_msgs/msg/CompressedImage'}
     qos = '"- history: 3\\n  depth: 0\\n  reliability: 1\\n  durability: 2\\n  avoid_ros_namespace_conventions: false\\n"'
     lines = ['rosbag2_bagfile_information:', '  version: 5', '  storage_identifier: mcap',
-             '  duration:', f'    nanoseconds: {seconds * 1_000_000_000}',
+             '  duration:', f'    nanoseconds: {end - start + tail_claim_ns}',
              '  starting_time:', f'    nanoseconds_since_epoch: {start}',
              f'  message_count: {sum(totals.values())}', '  topics_with_message_count:']
     for topic, kind in types.items():
@@ -367,10 +397,10 @@ def write_bag_sample(folder, name, seconds=20, splits=(7, 14), metadata=True):
     lines += ['  compression_format: ""', '  compression_mode: ""', '  relative_file_paths:']
     lines += [f'    - {f[0]}' for f in files]
     lines += ['  files:']
-    for fname, a, b, k in files:
+    for fname, first, duration, k in files:
         lines += [f'    - path: {fname}', '      starting_time:',
-                  f'        nanoseconds_since_epoch: {start + a * 1_000_000_000}',
-                  '      duration:', f'        nanoseconds: {(b - a) * 1_000_000_000}', f'      message_count: {k}']
+                  f'        nanoseconds_since_epoch: {first}',
+                  '      duration:', f'        nanoseconds: {duration}', f'      message_count: {k}']
     lines += ['  custom_data: ~', '  ros_distro: humble', '']
     (folder/'metadata.yaml').write_bytes('\n'.join(lines).encode('utf-8'))
     return [f[0] for f in files]
@@ -421,6 +451,10 @@ def generate(dest):
                        unsubscribed=[('/camera/image/compressed', 20, 20.8)])
     # A ROS 2 bag folder: metadata.yaml plus three split files, checked as one recording.
     write_bag_sample(dest/'fleet-bag', 'fleet-bag')
+    # metadata.yaml says the recording ran 1.5 s longer than its messages show (C11 warns about the time span).
+    write_bag_sample(dest/'fleet-bag-short-tail', 'fleet-bag-short-tail', tail_claim_ns=1_500_000_000)
+    # Files whose channels change between splits: /imu QoS in file 2, /scan schema in file 3 (C11 warns).
+    write_bag_sample(dest/'fleet-bag-channel-change', 'fleet-bag-channel-change', channel_changes=True)
     # The same bag after a recorder stopped unexpectedly: no metadata.yaml, last file cut off.
     names = write_bag_sample(dest/'fleet-bag-interrupted', 'fleet-bag-interrupted', metadata=False)
     last = dest/'fleet-bag-interrupted'/names[-1]

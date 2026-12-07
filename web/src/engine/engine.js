@@ -9,7 +9,7 @@ import { EVENT_LIMIT, covered, explainer, windows } from './events.js';
 import { PyFloat, dumps } from './json.js';
 import { BagContext, DEFAULT_LIMITS, INDEX_TARGET_LIMIT, META_PAIRS_LIMIT, META_VALUE_LIMIT, ScanTruncated, TEXT_LIMIT, scanFast, scanFull } from './reader.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const REPORT_VERSION = 2;
 export const NAMES = [
   'Readable bounded MCAP scan',
@@ -56,6 +56,16 @@ const BAG_NO_META = 'No metadata.yaml in the folder. rosbag2 writes it when a re
 const COUNT_OK = 'Message count matches metadata.yaml.';
 const COUNT_BAD = 'Message count differs from metadata.yaml. Compare this copy with the original recording; the folder ' +
   'alone cannot show which is right.';
+const SPAN_OK = 'First and last message times match starting_time and duration in metadata.yaml.';
+const SPAN_BAD = 'First and last message times (log_time) differ from starting_time and duration in metadata.yaml. ' +
+  'Messages may be missing at the start or end of this copy, or the recorder wrote these times differently; ' +
+  'compare with the original recording.';
+const CHANNEL_SCHEMA = 'This topic has a different message encoding or schema in this file than in an earlier file of the ' +
+  'bag, so its messages are checked as separate channels. Check that the change is expected.';
+const CHANNEL_META = "This topic's channel metadata (for example the recorded QoS profiles) differs from an earlier file of " +
+  'the bag. This happens when files from different recordings are mixed, or when the recorder ' +
+  'subscribed to the topic again; check that it is expected.';
+const CHANNEL_LIMIT = `More than ${BagContext.CHANGE_LIMIT} channel changes between files; only the first are listed.`;
 const PRIORITY = { skipped: 0, pass: 1, warn: 2, fail: 3 };
 const get = (m, k, d) => (m.has(k) ? m.get(k) : d);
 const pySlice = (s, n) => (s.length <= n ? s : [...s].slice(0, n).join(''));
@@ -451,7 +461,7 @@ export async function analyzeBag(folder, files, contract, { fast = false, limits
     result.scan_complete = false;
     for (let i = 2; i <= 10; i++) finding(i, 'skipped', BAG_MISSING_SKIP);
   } else evaluate(result, c, merged, finding, todo[0].name);
-  bagCheck(bag, merged, finding);
+  bagCheck(bag, merged, finding, new Map(todo.map((f, i) => [f.name, results[i].logTimeRange])), ctx);
   result.bag = bag;
   return finish(result);
 }
@@ -493,6 +503,10 @@ function merge(results, ctx) {
   m.schemas = ctx.schemas;
   m.channels = ctx.channels;
   m.tracks = ctx.tracks;
+  const ranges = results.map((x) => x.logTimeRange).filter((x) => x);
+  m.logTimeRange = ranges.length
+    ? [ranges.reduce((a, x) => (x[0] < a ? x[0] : a), ranges[0][0]), ranges.reduce((a, x) => (x[1] > a ? x[1] : a), ranges[0][1])]
+    : null;
   if (first.mode === 'full') m.index = mergeIndex(results.map((x) => x.index), ctx.names);
   const infos = results.map((x) => x.recorderEvents).filter((x) => x);
   if (infos.length) {
@@ -538,8 +552,11 @@ function reportTruncatedBag(result, ctx, results, r, f, nFiles, reason, finding)
     null, { truncated: true, file: f.name });
 }
 
-/** C11: compare the folder and the scan with metadata.yaml. `r` is null when the scan is incomplete. */
-function bagCheck(bag, r, finding) {
+/**
+ * C11: compare the folder and the scan with metadata.yaml. `r` is null when the scan is incomplete. `ranges` maps
+ * each scanned file to its [first, last] message log_time (or null); `ctx` holds the channel changes between files.
+ */
+function bagCheck(bag, r, finding, ranges = new Map(), ctx = null) {
   const meta = bag.metadata;
   const files = bag.files;
   if (meta === 'present') {
@@ -549,6 +566,12 @@ function bagCheck(bag, r, finding) {
   for (const f of files) {
     if (f.scan === 'missing') finding(11, 'fail', 'This file is listed in metadata.yaml but is not in the folder, so the recording is incomplete.', null, { file: f.name });
     else if (f.scan === 'not listed') finding(11, 'warn', 'This .mcap file is in the folder but not listed in metadata.yaml, so it was not checked.', null, { file: f.name });
+  }
+  if (ctx !== null) {
+    // Independent of metadata.yaml: compares the files with each other.
+    for (const ch of ctx.channelChanges)
+      finding(11, 'warn', ch.change === 'schema' ? CHANNEL_SCHEMA : CHANNEL_META, null, { topic: ch.topic, file: ch.file, earlier_file: ch.earlier_file });
+    if (ctx.changesLimited) finding(11, 'warn', CHANNEL_LIMIT);
   }
   if (meta !== 'present') return;
   if (r === null) {
@@ -560,6 +583,15 @@ function bagCheck(bag, r, finding) {
     finding(11, ok ? 'pass' : 'fail', ok ? COUNT_OK : COUNT_BAD, null, { ...where, claimed, observed });
   };
   for (const f of files) if (f.messages !== null && f.messages_claimed !== null) compare(f.messages_claimed, f.messages, { file: f.name });
+  const span = (claim, rng, where) => {
+    if (claim === null || claim === undefined || rng === null || rng === undefined) return;
+    const start = claim.starting_time_ns;
+    const end = claim.starting_time_ns + claim.duration_ns;
+    const ok = start === BigInt(rng[0]) && end === BigInt(rng[1]);
+    finding(11, ok ? 'pass' : 'warn', ok ? SPAN_OK : SPAN_BAD, null,
+      { ...where, claimed_start_ns: start, claimed_end_ns: end, observed_first_ns: rng[0], observed_last_ns: rng[1] });
+  };
+  for (const f of files) span(f.time_claimed, ranges.get(f.name), { file: f.name });
   if (files.some((f) => f.scan === 'missing')) {
     finding(11, 'skipped', 'A listed file is missing, so topic and total message counts were not compared.');
     return;
@@ -573,6 +605,7 @@ function bagCheck(bag, r, finding) {
   }
   for (const [topic, n] of observed) if (n && !listed.has(topic)) finding(11, 'warn', 'This topic has messages but is not listed in metadata.yaml.', null, { topic, observed: n });
   if (bag.message_count_claimed !== null) compare(bag.message_count_claimed, r.stats.messages, { scope: 'bag' });
+  span(bag.time_claimed, r.logTimeRange, { scope: 'bag' });
 }
 
 export function finish(result) {

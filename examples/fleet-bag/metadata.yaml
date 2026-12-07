@@ -2,7 +2,7 @@ rosbag2_bagfile_information:
   version: 5
   storage_identifier: mcap
   duration:
-    nanoseconds: 20000000000
+    nanoseconds: 19995000000
   starting_time:
     nanoseconds_since_epoch: 1760000000000000000
   message_count: 5500
@@ -42,19 +42,19 @@ rosbag2_bagfile_information:
       starting_time:
         nanoseconds_since_epoch: 1760000000000000000
       duration:
-        nanoseconds: 7000000000
+        nanoseconds: 6999999930
       message_count: 1926
     - path: fleet-bag_1.mcap
       starting_time:
         nanoseconds_since_epoch: 1760000007000000000
       duration:
-        nanoseconds: 7000000000
+        nanoseconds: 6999999860
       message_count: 1925
     - path: fleet-bag_2.mcap
       starting_time:
         nanoseconds_since_epoch: 1760000014000000000
       duration:
-        nanoseconds: 6000000000
+        nanoseconds: 5995000000
       message_count: 1649
   custom_data: ~
   ros_distro: humble

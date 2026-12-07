@@ -68,6 +68,61 @@ class BagMetadataTests(unittest.TestCase):
         self.assertIn("metadata_error", bag)
         self.assertIsNone(bag["files"][0]["listed"])
 
+    def test_time_claims_are_read_leniently(self):
+        info = parse_info(self.meta)
+        self.assertEqual(info["time"]["starting_time_ns"], info["files"][0]["time"]["starting_time_ns"])
+        # Odd time values only switch the time comparison off; they never make metadata.yaml unreadable.
+        odd = parse_info(self.meta.replace("nanoseconds: ", "nanoseconds: -"))
+        self.assertIsNone(odd["time"])
+        self.assertEqual([f["time"] for f in odd["files"]], [None] * 3)
+        self.assertEqual(odd["message_count"], info["message_count"])
+
+
+EX = Path(__file__).resolve().parents[1] / "examples"
+
+
+class BagTerminationTests(unittest.TestCase):
+    """C11 time-span and channel-consistency findings (examples shared with the browser tests)."""
+
+    def c11(self, name, fast=False):
+        r = analyze_bag(EX / name, FLEET_CONTRACT, fast=fast)
+        return r, r["checks"][10]["findings"]
+
+    def test_exact_spans_pass(self):
+        for fast in (False, True):
+            r, rows = self.c11("fleet-bag", fast)
+            spans = [f for f in rows if "claimed_start_ns" in f]
+            self.assertEqual(len(spans), 4)  # three files and the whole bag
+            self.assertTrue(all(f["status"] == "pass" for f in spans))
+            self.assertEqual(r["overall"], "pass")
+
+    def test_claimed_tail_longer_than_messages_warns(self):
+        for fast in (False, True):
+            r, rows = self.c11("fleet-bag-short-tail", fast)
+            warn = [f for f in rows if f["status"] == "warn"]
+            self.assertEqual([f.get("file", f.get("scope")) for f in warn], ["fleet-bag-short-tail_2.mcap", "bag"])
+            self.assertTrue(all(f["claimed_end_ns"] - f["observed_last_ns"] == 1_500_000_000 for f in warn))
+            self.assertTrue(all(f["claimed_start_ns"] == f["observed_first_ns"] for f in warn))
+            self.assertEqual(r["overall"], "warn")
+
+    def test_channel_changes_between_files_warn(self):
+        for fast in (False, True):
+            _, rows = self.c11("fleet-bag-channel-change", fast)
+            changes = [(f["topic"], f["file"], f["earlier_file"]) for f in rows if "earlier_file" in f]
+            self.assertEqual(changes, [("/imu", "fleet-bag-channel-change_1.mcap", "fleet-bag-channel-change_0.mcap"),
+                                       ("/scan", "fleet-bag-channel-change_2.mcap", "fleet-bag-channel-change_0.mcap")])
+            self.assertIn("channel metadata", rows[[f.get("topic") for f in rows].index("/imu")]["detail"])
+            self.assertIn("schema", rows[[f.get("topic") for f in rows].index("/scan")]["detail"])
+
+    def test_channel_changes_reported_without_metadata(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "b"
+            shutil.copytree(EX / "fleet-bag-channel-change", d)
+            (d / "metadata.yaml").unlink()
+            rows = analyze_bag(d, FLEET_CONTRACT)["checks"][10]["findings"]
+            self.assertEqual(sum("earlier_file" in f for f in rows), 2)
+            self.assertFalse(any("claimed_start_ns" in f for f in rows))
+
 
 class BagAnalysisTests(unittest.TestCase):
     @classmethod

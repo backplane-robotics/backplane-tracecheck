@@ -412,6 +412,7 @@ class Registry {
 
 /** Joins the split files of one ROS 2 bag into one recording. See BagContext in reader.py. */
 export class BagContext {
+  static CHANGE_LIMIT = 100;
   constructor(names, limits) {
     this.names = names;
     this.limits = limits;
@@ -424,6 +425,10 @@ export class BagContext {
     this.cmap = new Map(); // current file: channel id -> logical id
     this.schemaKeys = new Map();
     this.channelKeys = new Map();
+    this.topicSeen = new Map(); // topic -> [{ file, encoding, sid, metadata }]
+    this.changeKeys = new Set();
+    this.channelChanges = [];
+    this.changesLimited = false;
   }
   startFile(i) {
     this.name = this.names[i];
@@ -459,8 +464,32 @@ export class BagContext {
       const n = this.limits.max_entities;
       if (this.channels.size > n || this.schemas.size > n) throw new ScanError(`channel/schema count across the bag exceeds ${n}`);
     }
+    this.noteChange(v.topic, v.message_encoding, sid, v.metadata);
     this.cmap.set(cid, lid);
     return lid;
+  }
+  noteChange(topic, encoding, sid, metadata) {
+    if (!this.topicSeen.has(topic)) this.topicSeen.set(topic, []);
+    const seen = this.topicSeen.get(topic);
+    const match = (s) => s.encoding === encoding && s.sid === sid;
+    if (seen.some((s) => s.file === this.name && match(s) && mapEquals(s.metadata, metadata))) return;
+    const earlier = seen.filter((s) => s.file !== this.name);
+    if (seen.length < this.limits.max_entities) seen.push({ file: this.name, encoding, sid, metadata });
+    if (!earlier.length) return;
+    const same = earlier.filter(match);
+    let change;
+    if (!same.length) change = 'schema';
+    else if (same.every((s) => !mapEquals(s.metadata, metadata))) change = 'metadata';
+    else return;
+    const key = JSON.stringify([topic, change, this.name]);
+    if (this.changeKeys.has(key)) return;
+    this.changeKeys.add(key);
+    if (this.channelChanges.length >= BagContext.CHANGE_LIMIT) {
+      this.changesLimited = true;
+      return;
+    }
+    const first = (same.length ? same : earlier)[0].file;
+    this.channelChanges.push({ topic, change, file: this.name, earlier_file: first });
   }
 }
 
@@ -872,6 +901,7 @@ export async function scanFast(blob, limits = DEFAULT_LIMITS) {
     reg.metadata(new Cursor(rec, 9), { file_offset: offset });
   }
   r.counts = new Map([...r.channels.keys()].map((cid) => [cid, statistics.channel_message_counts.get(cid) || 0]));
+  if (statistics.message_count) r.logTimeRange = [statistics.message_start_time, statistics.message_end_time];
   r.stats = { records: null, messages: statistics.message_count, chunks: statistics.chunk_count,
     attachments_skipped: statistics.attachment_count, seconds: Math.round(performance.now() - started) / 1000 };
   return r;

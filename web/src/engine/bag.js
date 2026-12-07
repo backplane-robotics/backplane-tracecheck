@@ -206,6 +206,18 @@ function basename(path) {
   return name;
 }
 
+/**
+ * `starting_time` / `duration` mappings as written by rosbag2; null unless both are plain whole numbers.
+ * Lenient on purpose: odd values here make the time comparison skip, never make metadata.yaml unreadable.
+ */
+function timeClaim(start, duration) {
+  const s = isMap(start) ? getv(start, 'nanoseconds_since_epoch') : null;
+  const d = isMap(duration) ? getv(duration, 'nanoseconds') : null;
+  if (typeof s === 'string' && typeof d === 'string' && INT.test(s) && INT.test(d))
+    return { starting_time_ns: BigInt(s), duration_ns: BigInt(d) };
+  return null;
+}
+
 /** Extract what Tracecheck needs from metadata.yaml. Throws MetaError. */
 export function parseInfo(text) {
   const doc = parseYaml(text);
@@ -213,11 +225,14 @@ export function parseInfo(text) {
   if (!isMap(root)) throw new MetaError('no rosbag2_bagfile_information section');
   const filesMeta = getv(root, 'files');
   const claimed = new Map();
+  const times = new Map();
   if (filesMeta !== null) {
     if (!Array.isArray(filesMeta)) throw new MetaError('files is not a list');
     for (const item of filesMeta) {
       if (!isMap(item) || typeof getv(item, 'path') !== 'string') throw new MetaError('bad files entry');
-      claimed.set(basename(item.get('path')), int(getv(item, 'message_count'), 'file message_count'));
+      const name = basename(item.get('path'));
+      claimed.set(name, int(getv(item, 'message_count'), 'file message_count'));
+      times.set(name, timeClaim(getv(item, 'starting_time'), getv(item, 'duration')));
     }
   }
   const rel = getv(root, 'relative_file_paths');
@@ -246,8 +261,9 @@ export function parseInfo(text) {
     compression_format: str(getv(root, 'compression_format')) || '',
     compression_mode: str(getv(root, 'compression_mode')) || '',
     message_count: int(getv(root, 'message_count'), 'message_count'),
-    files: listed.map((n) => ({ name: n, message_count: claimed.has(n) ? claimed.get(n) : null })),
+    files: listed.map((n) => ({ name: n, message_count: claimed.has(n) ? claimed.get(n) : null, time: times.has(n) ? times.get(n) : null })),
     topics,
+    time: timeClaim(getv(root, 'starting_time'), getv(root, 'duration')),
   };
 }
 
@@ -306,12 +322,12 @@ export function plan(folder, names, metaText, metaSha256 = null, metaError = nul
       throw new BagError(`this bag uses ${pyRepr([...storage].slice(0, 40).join(''))} storage; only MCAP bags can be checked`);
     if (info.compression_mode.toLowerCase() === 'file') throw new BagError('this bag uses rosbag2 file compression; decompress it first');
     Object.assign(bag, { ros_distro: info.ros_distro, storage_identifier: info.storage_identifier,
-      message_count_claimed: info.message_count, topics_claimed: info.topics });
-    files = info.files.map((f) => ({ name: f.name, listed: true, present: present.has(f.name), messages_claimed: f.message_count }));
+      message_count_claimed: info.message_count, topics_claimed: info.topics, time_claimed: info.time });
+    files = info.files.map((f) => ({ name: f.name, listed: true, present: present.has(f.name), messages_claimed: f.message_count, time_claimed: f.time }));
     const listed = new Set(files.map((f) => f.name));
-    for (const n of mcaps) if (!listed.has(n)) files.push({ name: n, listed: false, present: true, messages_claimed: null });
+    for (const n of mcaps) if (!listed.has(n)) files.push({ name: n, listed: false, present: true, messages_claimed: null, time_claimed: null });
   } else {
-    files = mcaps.map((n) => ({ name: n, listed: null, present: true, messages_claimed: null }));
+    files = mcaps.map((n) => ({ name: n, listed: null, present: true, messages_claimed: null, time_claimed: null }));
   }
   if (files.length > MAX_FILES) throw new BagError(`bag folder lists more than ${MAX_FILES} files`);
   if (!files.some((f) => f.present && f.listed !== false)) throw new BagError('no MCAP recording files found in the bag folder');
