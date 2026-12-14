@@ -14,4 +14,6 @@ def test_versions_match():
     js = re.search(r"export const VERSION = '([^']+)';", engine).group(1)
     package = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))["version"]
     lock = json.loads((ROOT / "web" / "package-lock.json").read_text(encoding="utf-8"))
-    assert {__version__, js, package, lock["version"], lock["packages"][""]["version"]} == {__version__}
+    page = (ROOT / "web" / "tracecheck" / "index.html").read_text(encoding="utf-8")
+    shown = re.search(r'<span id="app-version">v([^<]+)</span>', page).group(1)  # before JavaScript runs
+    assert {__version__, js, package, lock["version"], lock["packages"][""]["version"], shown} == {__version__}

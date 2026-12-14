@@ -36,6 +36,7 @@ export default defineConfig({
         tracecheck: resolve(import.meta.dirname, 'tracecheck/index.html'),
         coveredListRobots: resolve(import.meta.dirname, 'tools/covered-list-robots/index.html'),
         fccTestLabRules: resolve(import.meta.dirname, 'insights/fcc-test-lab-rules/index.html'),
+        readableMcap: resolve(import.meta.dirname, 'insights/readable-mcap-valid-recording/index.html'),
       },
     },
   },

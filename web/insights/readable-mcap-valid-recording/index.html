@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Why a readable MCAP file isn't necessarily a valid recording | Backplane Robotics</title>
+    <meta name="description" content="A robot recording can open in a viewer and still be cut off, damaged or incomplete. What can go wrong in MCAP files and ROS 2 bags, and how to check a recording properly." />
+    <link rel="canonical" href="https://backplanerobotics.com/insights/readable-mcap-valid-recording/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#05080d" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Backplane Robotics" />
+    <meta property="og:title" content="Why a readable MCAP file isn't necessarily a valid recording" />
+    <meta property="og:description" content="Playback and completeness are different things. Five ways an MCAP recording can open and still be wrong, and what a proper check looks like." />
+    <meta property="og:url" content="https://backplanerobotics.com/insights/readable-mcap-valid-recording/" />
+    <meta property="og:image" content="https://backplanerobotics.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Backplane Robotics: practical tools for robotics teams" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="article:published_time" content="2026-12-14" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": "Why a readable MCAP file isn't necessarily a valid recording",
+        "description": "A robot recording can open in a viewer and still be cut off, damaged or incomplete. What can go wrong in MCAP files and ROS 2 bags, and how to check a recording properly.",
+        "datePublished": "2026-12-14",
+        "dateModified": "2026-12-14",
+        "author": { "@type": "Organization", "name": "Backplane Robotics LLC", "url": "https://backplanerobotics.com/" },
+        "publisher": { "@type": "Organization", "name": "Backplane Robotics LLC", "url": "https://backplanerobotics.com/" },
+        "mainEntityOfPage": "https://backplanerobotics.com/insights/readable-mcap-valid-recording/"
+      }
+    </script>
+    <script type="module" src="/src/article.js"></script>
+  </head>
+  <body class="article-page">
+    <a class="sr-only" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav container" aria-label="Primary">
+        <a class="brand" href="/" id="nav-home">
+          <img src="/favicon.svg" alt="" width="34" height="34" />
+          <span>Backplane Robotics<small>Insights</small></span>
+        </a>
+        <button class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+        <ul class="nav-links">
+          <li><a href="/tracecheck/" id="nav-tracecheck">Tracecheck</a></li>
+          <li><a href="/tools/covered-list-robots/" id="nav-tracker">Covered List tracker</a></li>
+          <li><a href="/#privacy" id="nav-privacy">Privacy</a></li>
+          <li><a href="/#services" id="nav-services">Planned tools</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main" class="container article-main">
+      <article class="prose">
+        <header class="article-hero">
+          <span class="eyebrow">Recording integrity · <time datetime="2026-12-14">14 December 2026</time></span>
+          <h1>Why a readable MCAP file <span class="grad-text">isn't necessarily a valid recording</span></h1>
+          <p class="lead">
+            When a robot recording opens and plays back, it's easy to assume it's complete. But playback and completeness are two
+            different things. That matters when you're investigating a field incident or reporting on a test run. It also matters
+            when you're paying for training data.
+          </p>
+          <p>
+            Here's how an MCAP file can look fine even when it's incomplete or damaged. MCAP became the default recording format for
+            new ROS 2 bags
+            <a href="https://docs.ros.org/en/iron/Releases/Release-Iron-Irwini.html" id="link-iron" rel="noopener noreferrer">starting with ROS 2 Iron</a>.
+          </p>
+        </header>
+
+        <section aria-labelledby="h-built">
+          <h2 id="h-built">How MCAP files are built</h2>
+          <p>
+            An MCAP file contains records such as schemas, channels and messages. These records are often grouped into compressed
+            <b>chunks</b>. A chunk can also carry a <b>CRC checksum</b>.
+          </p>
+          <p>
+            An optional <b>summary section</b> near the end can include a chunk index and statistics. The index tells a viewer where to
+            find each chunk. The statistics can include message counts by channel and the recording's first and last timestamps. A
+            viewer can use the index to jump straight to the part you want without reading the whole file. That's useful for
+            playback, but it leaves much of the file unchecked.
+          </p>
+        </section>
+
+        <section aria-labelledby="h-five">
+          <h2 id="h-five">Five ways a recording can open and still be wrong</h2>
+
+          <h3>1. The file was cut off</h3>
+          <p>
+            A recorder can stop unexpectedly. A copy can be interrupted. Either can leave a file that ends before the summary. Some
+            tools refuse to open it. Others show whatever they can read without telling you what's missing or when the recording
+            cuts off.
+          </p>
+
+          <h3>2. A compressed chunk is damaged or unfinished</h3>
+          <p>
+            Chunks are usually compressed with zstd or LZ4. A chunk can be cut short or decompress to a different size than it
+            declares. It can even contain all its data in a compression frame that was never properly closed. One decoder might
+            accept a chunk that another rejects. We saw that disagreement when we tested our two implementations against these
+            cases. We fixed it.
+          </p>
+
+          <h3>3. The summary disagrees with the contents</h3>
+          <p>
+            An index can point to the wrong place. The statistics can also report the wrong message count or end time. The messages
+            themselves may be intact. A tool that trusts the summary can still show incorrect data or leave some out. Version 2.4.0
+            of the MCAP TypeScript library fixed a writer bug of this kind.
+          </p>
+
+          <h3>4. A ROS 2 bag folder is missing a file</h3>
+          <p>
+            Long recordings are often split across several <code>.mcap</code> files. The bag's <code>metadata.yaml</code> describes
+            those files. If one is missing, the others can still open normally. Comparing the folder with <code>metadata.yaml</code>
+            can identify a missing split. A timing gap between files can also flag something worth checking. Files from different
+            recordings can end up in the same folder without any one file looking broken.
+          </p>
+
+          <h3>5. The data has gaps or timestamps that go backward</h3>
+          <p>
+            A file can be structurally valid and still have a two-second gap in a sensor topic. Its timestamps can also jump
+            backward. Neither is necessarily file damage. Both can matter more to your analysis than whether the file opens.
+          </p>
+
+          <p>
+            Problems in this family keep turning up in the open-source MCAP and rosbag2 projects. Recently proposed fixes address
+            readers that didn't fully check declared chunk sizes or record lengths, and a recorder that could, in rare cases, leave a
+            compressed file unfinished. A playback tool is built to show you data quickly. It isn't there to prove the recording is
+            complete.
+          </p>
+        </section>
+
+        <section aria-labelledby="h-check">
+          <h2 id="h-check">What a proper check looks like</h2>
+          <p>If a recording matters, check it against the data itself rather than relying on its summary:</p>
+          <ul>
+            <li><b>Read every record</b> from start to finish instead of jumping through the index.</li>
+            <li><b>Verify every checksum that's present.</b> Note which data has no checksum.</li>
+            <li>
+              <b>Check lengths and compression.</b> Validate each declared length before relying on it. Make sure each compressed
+              chunk produces exactly the declared number of bytes and that its frame ends properly.
+            </li>
+            <li><b>Compare the summary with the data you read.</b> Check index entries and message counts. Check the first and last timestamps too.</li>
+            <li>
+              <b>Check the whole bag folder against <code>metadata.yaml</code>.</b> Confirm that all listed files are present and that
+              counts and times agree. Check that each topic keeps the same type and settings across files.
+            </li>
+            <li>
+              <b>Check timing against your requirements.</b> Look for gaps that exceed your per-topic limits and timestamps that go
+              backward. Check sequence numbers where available.
+            </li>
+            <li><b>If the file is cut off, report what survived.</b> Include the message count, the topics recovered, and the latest readable timestamp.</li>
+          </ul>
+          <p>
+            These checks can show whether a copy is internally consistent and agrees with its metadata. They can't prove that the
+            robot recorded everything it should have or that the original was correct. If someone sends you a recording, keep a
+            manifest from the source with file sizes and SHA-256 hashes. Use it to compare your copy with the original.
+          </p>
+        </section>
+
+        <section aria-labelledby="h-tracecheck">
+          <h2 id="h-tracecheck">Checking recordings with Tracecheck</h2>
+          <p>
+            We built <a href="/tracecheck/" id="link-tracecheck">Backplane Tracecheck</a> to do these checks. It's free and runs
+            entirely in your browser. The recording never leaves your computer. There's also an
+            <a href="https://github.com/backplane-robotics/backplane-tracecheck" id="link-github" rel="noopener noreferrer">open-source command-line version</a>
+            for scripts and CI.
+          </p>
+          <p>
+            Tracecheck reads every record. It checks compression and checksums, compares the data with the summary, and checks timing
+            and bag folders against a recording contract you control. It produces a report you can keep with the data. If a file is
+            cut off, the report tells you what survived.
+          </p>
+          <p>Tracecheck reports what it observes. It doesn't certify safety or compliance.</p>
+        </section>
+
+        <section aria-labelledby="h-sources">
+          <h2 id="h-sources">Sources</h2>
+          <ul class="sources">
+            <li><a href="https://mcap.dev/spec" id="src-spec" rel="noopener noreferrer">MCAP format specification</a> (records, chunks, summary section, CRCs).</li>
+            <li><a href="https://docs.ros.org/en/iron/Releases/Release-Iron-Irwini.html" id="src-iron" rel="noopener noreferrer">ROS 2 Iron Irwini release notes</a> (MCAP as the default rosbag2 storage format).</li>
+            <li><a href="https://github.com/foxglove/mcap/releases" id="src-mcap-releases" rel="noopener noreferrer">MCAP releases</a> (TypeScript library 2.4.0).</li>
+            <li><a href="https://github.com/ros2/rosbag2" id="src-rosbag2" rel="noopener noreferrer">rosbag2 repository</a> (bag folders and <code>metadata.yaml</code>).</li>
+            <li><a href="https://github.com/backplane-robotics/backplane-tracecheck/blob/main/docs/CONTRACT_REFERENCE.md" id="src-contract" rel="noopener noreferrer">Tracecheck contract reference</a> (what each check does).</li>
+          </ul>
+        </section>
+
+        <aside class="disclaimer disclaimer-foot" aria-label="Disclaimer">
+          <p class="tiny muted">
+            General information about recording integrity. Backplane Robotics is not affiliated with Foxglove, Open Robotics or the
+            ROS 2 project. MCAP and ROS are the property of their respective owners.
+          </p>
+        </aside>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-base app-footer">
+        <span>© <span id="year">2026</span> Backplane Robotics LLC</span>
+        <span>Information only. Not a safety or compliance certification.</span>
+        <a href="/#privacy" id="footer-privacy">Privacy</a>
+      </div>
+    </footer>
+  </body>
+</html>

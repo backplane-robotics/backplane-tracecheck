@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Website
+- New article: "Why a readable MCAP file isn't necessarily a valid recording", at
+  `/insights/readable-mcap-valid-recording/`, linked from the Tracecheck page and listed in the sitemap.
+- The Tracecheck page's version label shows the current version before JavaScript runs (it said v0.4.0); the version
+  test now covers it.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
