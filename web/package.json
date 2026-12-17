@@ -15,9 +15,9 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "vite": "^8.4.1",
+    "vite": "^8.4.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
