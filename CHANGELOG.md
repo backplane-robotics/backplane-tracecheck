@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Website
+- New `/insights/` index page listing all articles and free reference tools, added to the site navigation, home page
+  ("Insights & resources" section and footer) and sitemap.
 - New article: "Why a readable MCAP file isn't necessarily a valid recording", at
   `/insights/readable-mcap-valid-recording/`, linked from the Tracecheck page and listed in the sitemap.
 - The Tracecheck page's version label shows the current version before JavaScript runs (it said v0.4.0); the version

@@ -8,6 +8,7 @@ import { prerenderTrackerPage } from '../src/tracker-static.js';
 const WEB = resolve(import.meta.dirname, '..');
 const SITE = 'https://backplanerobotics.com';
 const PAGES = { 'index.html': '/', 'tracecheck/index.html': '/tracecheck/', 'tools/covered-list-robots/index.html': '/tools/covered-list-robots/',
+  'insights/index.html': '/insights/',
   'insights/fcc-test-lab-rules/index.html': '/insights/fcc-test-lab-rules/',
   'insights/readable-mcap-valid-recording/index.html': '/insights/readable-mcap-valid-recording/' };
 const read = (p) => readFileSync(resolve(WEB, p), 'utf8');
@@ -69,13 +70,18 @@ describe('search engine basics', () => {
     expect(html).toContain(`<time id="last-updated-top" datetime="${raw.last_updated}">`);
   });
 
-  it('structured data on article pages is valid JSON', () => {
+  it('structured data on insights pages is valid JSON', () => {
     for (const [file, path] of Object.entries(PAGES).filter(([f]) => f.startsWith('insights/'))) {
       const html = read(file);
       const block = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1];
       const data = JSON.parse(block);
-      expect(data['@type']).toBe('Article');
-      expect(data.mainEntityOfPage).toBe(`${SITE}${path}`);
+      if (file === 'insights/index.html') {
+        expect(data['@type']).toBe('CollectionPage');
+        expect(data.url).toBe(`${SITE}${path}`);
+      } else {
+        expect(data['@type']).toBe('Article');
+        expect(data.mainEntityOfPage).toBe(`${SITE}${path}`);
+      }
     }
   });
 

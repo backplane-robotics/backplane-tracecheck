@@ -22,6 +22,8 @@
 .prose table.facts th { width: 30%; white-space: nowrap; }
 .sources li { font-size: 0.9rem; }
 .disclaimer-foot { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }
+.insights-section { margin-top: 48px; }
+.insights-section h2 { font-size: clamp(1.35rem, 2.2vw, 1.7rem); margin: 0 0 20px; }
 @media (max-width: 600px) {
   .prose table.facts th { white-space: normal; width: 38%; }
   .prose th, .prose td { padding: 10px; }

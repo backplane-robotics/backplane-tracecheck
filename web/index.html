@@ -33,6 +33,7 @@
         <button class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
         <ul class="nav-links">
           <li><a href="#tracecheck" id="nav-tracecheck">Tracecheck</a></li>
+          <li><a href="/insights/" id="nav-insights">Insights</a></li>
           <li><a href="#privacy" id="nav-privacy">Privacy</a></li>
           <li><a href="#services" id="nav-services">Planned tools</a></li>
           <li><a class="btn btn-sm btn-primary" href="/tracecheck/" id="nav-open-app">Open Tracecheck <span class="arrow">→</span></a></li>
@@ -296,6 +297,42 @@ tracecheck check recording.mcap --contract contract.json --out report/">
         </div>
       </section>
 
+      <hr class="divider" />
+
+      <!-- Insights & resources -->
+      <section id="insights">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">Insights &amp; resources</span>
+            <h2>Technical notes and <span class="grad-text">free references.</span></h2>
+            <p class="lead">Plain-language guides on robot recording integrity and U.S. robotics regulatory changes, written from primary sources.</p>
+          </div>
+          <div class="insight-grid">
+            <article class="card glow hover insight-card reveal">
+              <div class="insight-meta">Recording integrity · <time datetime="2026-12-14">14 Dec 2026</time></div>
+              <h3>Why a readable MCAP file isn't necessarily a valid recording</h3>
+              <p class="muted">Five ways an MCAP file or ROS 2 bag can open in a viewer and still be incomplete or damaged, and what a proper check looks like.</p>
+              <a class="insight-link" href="/insights/readable-mcap-valid-recording/" id="home-insight-mcap">Read article <span class="arrow">→</span></a>
+            </article>
+            <article class="card glow hover insight-card reveal" data-d="1">
+              <div class="insight-meta">Regulation explainer · <time datetime="2026-11-03">3 Nov 2026</time></div>
+              <h3>New FCC rules on where radio devices may be tested (FCC 26-73)</h3>
+              <p class="muted">From December 1, 2028, FCC radio certification testing must happen at labs in the U.S. or reciprocal economies. Dates, scope and a maker checklist.</p>
+              <a class="insight-link" href="/insights/fcc-test-lab-rules/" id="home-insight-fcc">Read article <span class="arrow">→</span></a>
+            </article>
+            <article class="card glow hover insight-card reveal" data-d="2">
+              <div class="insight-meta">Free reference · Updated regularly</div>
+              <h3>FCC Covered List robot tracker</h3>
+              <p class="muted">Searchable list of publicly announced FCC Covered List conditional approvals for foreign-produced advanced robotic devices, verified against primary notices.</p>
+              <a class="insight-link" href="/tools/covered-list-robots/" id="home-insight-tracker">Open tracker <span class="arrow">→</span></a>
+            </article>
+          </div>
+          <div class="insights-more reveal">
+            <a class="btn" href="/insights/" id="home-all-insights">All insights &amp; resources <span class="arrow">→</span></a>
+          </div>
+        </div>
+      </section>
+
       <!-- CTA -->
       <section class="cta-section">
         <div class="container">
@@ -325,6 +362,7 @@ tracecheck check recording.mcap --contract contract.json --out report/">
             <ul>
               <li><a href="/tracecheck/" id="footer-app">Tracecheck web app</a></li>
               <li><a href="/tools/covered-list-robots/" id="footer-tracker">FCC Covered List robot tracker</a></li>
+              <li><a href="/insights/" id="footer-insights">Insights &amp; guides</a></li>
               <li><a href="https://github.com/backplane-robotics/backplane-tracecheck" id="footer-github" rel="noopener">GitHub</a></li>
               <li><a href="https://pypi.org/project/backplane-tracecheck/" id="footer-pypi" rel="noopener">PyPI</a></li>
             </ul>
